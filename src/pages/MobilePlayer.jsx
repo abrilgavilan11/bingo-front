@@ -80,6 +80,7 @@ export default function MobilePlayer() {
 
     socket.on('connect', () => {
       socket.emit('join-room', gameId);
+      socket.emit('register-player', { gameId, cardId, playerName });
     });
 
     socket.on('restarted-game', () => {
