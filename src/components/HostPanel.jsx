@@ -2,13 +2,17 @@ import { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import confetti from 'canvas-confetti';
 import { motion, AnimatePresence } from 'framer-motion';
+import { QrCode, Users, X } from 'lucide-react';
 import { generateUniqueCards } from '../utils/bingo';
+import MasterQRCard from './MasterQRCard';
 
-export default function HostPanel({ allTracks, cards: initialCards, gameId, onExit }) {
+export default function HostPanel({ allTracks, cards: initialCards, gameId, themeId = 'retro-80s', ecoInk = false, onExit }) {
   const [cards, setCards] = useState(initialCards);
   const [availableTracks, setAvailableTracks] = useState([...allTracks]);
   const [playedTracks, setPlayedTracks] = useState([]);
   const [winners, setWinners] = useState([]);
+  const [claimedCount, setClaimedCount] = useState(0);
+  const [showQRModal, setShowQRModal] = useState(false);
   const socketRef = useRef(null);
   
   const [auditInput, setAuditInput] = useState('');
@@ -30,10 +34,19 @@ export default function HostPanel({ allTracks, cards: initialCards, gameId, onEx
     socket.on('sync-state', (state) => {
       setPlayedTracks(state.playedTracks || []);
       setWinners(state.winners || []);
+      if (typeof state.claimedCount === 'number') {
+        setClaimedCount(state.claimedCount);
+      }
       
       if (state.playedTracks && state.playedTracks.length > 0) {
         const playedIds = new Set(state.playedTracks.map(t => t.id));
         setAvailableTracks(allTracks.filter(t => !playedIds.has(t.id)));
+      }
+    });
+
+    socket.on('card-claimed', ({ claimedCount: nextCount }) => {
+      if (typeof nextCount === 'number') {
+        setClaimedCount(nextCount);
       }
     });
 
@@ -134,7 +147,21 @@ export default function HostPanel({ allTracks, cards: initialCards, gameId, onEx
               SALA: <span className="text-cyan-600 dark:text-cyan-400">{gameId}</span>
             </span>
           </h1>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
+            {gameId && (
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setShowQRModal(true)}
+                className="inline-flex items-center gap-2 bg-pink-500 hover:bg-pink-600 px-4 py-2.5 rounded-xl text-sm font-bold text-white transition-colors shadow-sm"
+              >
+                <QrCode className="w-4 h-4" />
+                QR Sala
+                <span className="inline-flex items-center gap-1 bg-black/20 px-2 py-0.5 rounded-full text-xs tabular-nums">
+                  <Users className="w-3 h-3" /> {claimedCount}/{cards.length}
+                </span>
+              </motion.button>
+            )}
             <motion.button 
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -199,6 +226,11 @@ export default function HostPanel({ allTracks, cards: initialCards, gameId, onEx
                         <div className="w-16 h-16 rounded-xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-2xl">🎵</div>
                       )}
                       <div className="min-w-0 flex-1">
+                        {currentTrack.trackNumber != null && (
+                          <span className="inline-block text-[11px] font-black text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-700/60 px-2 py-0.5 rounded-md mb-1 tabular-nums">
+                            Playlist #{currentTrack.trackNumber}
+                          </span>
+                        )}
                         <p className="font-black text-slate-900 dark:text-white truncate text-lg leading-tight">{currentTrack.title}</p>
                         <p className="text-sm text-slate-500 dark:text-slate-400 truncate font-semibold mt-1">{currentTrack.artist}</p>
                       </div>
@@ -253,6 +285,9 @@ export default function HostPanel({ allTracks, cards: initialCards, gameId, onEx
                         const played = isTrackPlayed(track.id);
                         return (
                           <div key={idx} className={`p-1.5 rounded-lg text-[10px] sm:text-xs text-center flex flex-col justify-center min-h-[48px] border transition-colors ${played ? 'bg-green-100 dark:bg-green-900/40 border-green-300 dark:border-green-500/50 text-green-900 dark:text-white font-bold shadow-sm' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-500'}`}>
+                            {track.trackNumber != null && (
+                              <span className="text-[9px] font-black opacity-75 tabular-nums">#{track.trackNumber}</span>
+                            )}
                             <span className="font-semibold line-clamp-2 leading-tight">{track.title}</span>
                           </div>
                         )
@@ -297,6 +332,9 @@ export default function HostPanel({ allTracks, cards: initialCards, gameId, onEx
                         )}
                         <div className="flex-1 min-w-0 py-1">
                           <p className={`font-black text-sm sm:text-base truncate ${i === 0 ? 'text-pink-600 dark:text-pink-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                            {track.trackNumber != null && (
+                              <span className="text-xs font-black opacity-70 mr-1.5 tabular-nums">#{track.trackNumber}</span>
+                            )}
                             {track.title}
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400 truncate font-semibold mt-0.5">{track.artist}</p>
@@ -389,6 +427,43 @@ export default function HostPanel({ allTracks, cards: initialCards, gameId, onEx
 
         </div>
       </div>
+
+      <AnimatePresence>
+        {showQRModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowQRModal(false)}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-md w-full"
+            >
+              <button
+                type="button"
+                onClick={() => setShowQRModal(false)}
+                aria-label="Cerrar"
+                className="absolute -top-3 -right-3 z-10 w-9 h-9 rounded-full bg-slate-900 text-white border border-slate-700 flex items-center justify-center shadow-lg hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <MasterQRCard
+                gameId={gameId}
+                themeId={themeId}
+                ecoInk={ecoInk}
+                claimedCount={claimedCount}
+                totalCards={cards.length}
+                compact
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

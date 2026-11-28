@@ -30,9 +30,14 @@ export default function BingoCard({ card, gridSize, themeId, ecoInk, gameId }) {
       <div className={`grid ${colsClass} ${activeTheme.grid}`}>
         {card.tracks.map((track, idx) => (
           <div key={idx} className={activeTheme.cell}>
+            {track.trackNumber != null && (
+              <div>
+                <span className={activeTheme.trackNumber}>#{track.trackNumber}</span>
+              </div>
+            )}
             <div className="line-clamp-3">
-              <p className={activeTheme.title}>{track.title}</p>
-              <p className={activeTheme.artist}>{track.artist}</p>
+              <p className={`${activeTheme.title} line-clamp-2`}>{track.title}</p>
+              <p className={`${activeTheme.artist} truncate`}>{track.artist}</p>
             </div>
           </div>
         ))}
