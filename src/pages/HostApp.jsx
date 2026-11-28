@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Music, Settings, LayoutGrid, Play, ArrowRight, ArrowLeft, Printer, PartyPopper } from 'lucide-react';
-import { fetchPlaylist, createGame } from '../services/api';
+import { Music, Settings, LayoutGrid, Play, ArrowRight, ArrowLeft, Printer, PartyPopper, CheckCircle2, LogOut, QrCode } from 'lucide-react';
+import { fetchPlaylist, createGame, getSpotifyLoginUrl } from '../services/api';
 import { generateUniqueCards } from '../utils/bingo';
 import BingoCard from '../components/BingoCard';
+import MasterQRCard from '../components/MasterQRCard';
 import HostPanel from '../components/HostPanel';
 import { themes } from '../utils/themes';
 
@@ -30,6 +31,32 @@ export default function HostApp() {
 
   const [themeId, setThemeId] = useState('retro-80s');
   const [ecoInk, setEcoInk] = useState(false);
+  const [showMasterQR, setShowMasterQR] = useState(false);
+  const [spotifyToken, setSpotifyToken] = useState(() => sessionStorage.getItem('spotify_access_token') || '');
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash || (!hash.includes('spotify_token=') && !hash.includes('spotify_error='))) return;
+
+    const params = new URLSearchParams(hash.slice(1));
+    const token = params.get('spotify_token');
+    const authError = params.get('spotify_error');
+
+    if (token) {
+      sessionStorage.setItem('spotify_access_token', token);
+      setSpotifyToken(token);
+      setError('');
+    } else if (authError) {
+      setError('No se pudo conectar con Spotify. Podés reintentar o usar una playlist de hasta 100 canciones.');
+    }
+
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
+
+  const handleDisconnectSpotify = () => {
+    sessionStorage.removeItem('spotify_access_token');
+    setSpotifyToken('');
+  };
 
   const currentStepIndex = STEPS.findIndex(s => s.id === step);
 
@@ -39,10 +66,14 @@ export default function HostApp() {
     setError('');
 
     try {
-      const result = await fetchPlaylist(url);
+      const result = await fetchPlaylist(url, spotifyToken || null);
       setPlaylistData(result);
       setStep('CONFIG');
     } catch (err) {
+      if (err.code === 'SPOTIFY_USER_TOKEN_EXPIRED' || err.status === 401) {
+        sessionStorage.removeItem('spotify_access_token');
+        setSpotifyToken('');
+      }
       setError(err.message);
     } finally {
       setLoading(false);
@@ -155,6 +186,36 @@ export default function HostApp() {
                     Preparate para armar tu propia sala, repartir cartones y arrancar la fiesta. Sólo necesitás una playlist de Spotify para empezar la magia. ¡Que gane el que más cante!
                   </p>
                 </div>
+                <div className="mb-6">
+                  {spotifyToken ? (
+                    <div className="flex items-center justify-between gap-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/60 rounded-2xl px-4 py-3 text-sm">
+                      <span className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        Spotify conectado (playlists completas +100 temas)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDisconnectSpotify}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" /> Desconectar
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-2xl px-4 py-3">
+                      <span className="text-xs text-slate-600 dark:text-slate-300 font-medium text-center sm:text-left">
+                        ¿Tu playlist tiene más de 100 canciones? Conectá tu cuenta para cargarla completa.
+                      </span>
+                      <a
+                        href={getSpotifyLoginUrl()}
+                        className="shrink-0 bg-[#1DB954] hover:bg-[#1ed760] text-black font-black text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-colors shadow-sm"
+                      >
+                        Conectar Spotify
+                      </a>
+                    </div>
+                  )}
+                </div>
+
                 <form onSubmit={handleFetchPlaylist} className="space-y-6">
                   <div>
                     <label htmlFor="url" className="block text-sm font-semibold text-slate-600 dark:text-slate-300 mb-2">
@@ -336,33 +397,61 @@ export default function HostApp() {
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-3">
-                      <button 
-                        onClick={() => setEcoInk(!ecoInk)}
-                        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors focus:outline-none shadow-inner ${ecoInk ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`}
-                      >
-                        <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${ecoInk ? 'translate-x-6' : 'translate-x-1'}`} />
-                      </button>
-                      <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                        Modo Eco-Ink <span className="font-normal opacity-70">(Ahorro de Tinta)</span>
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <button 
+                          onClick={() => setEcoInk(!ecoInk)}
+                          className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors focus:outline-none shadow-inner ${ecoInk ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                        >
+                          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${ecoInk ? 'translate-x-6' : 'translate-x-1'}`} />
+                        </button>
+                        <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                          Modo Eco-Ink <span className="font-normal opacity-70">(Ahorro de Tinta)</span>
+                        </span>
+                      </div>
+
+                      {gameId && (
+                        <button
+                          type="button"
+                          onClick={() => setShowMasterQR(!showMasterQR)}
+                          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border-2 transition-all ${
+                            showMasterQR
+                              ? 'bg-pink-500 border-pink-500 text-white shadow-md'
+                              : 'bg-white dark:bg-slate-800 border-pink-400 text-pink-600 dark:text-pink-400 hover:bg-pink-50 dark:hover:bg-pink-950/30'
+                          }`}
+                        >
+                          <QrCode className="w-4 h-4" />
+                          {showMasterQR ? 'Ver Cartones Individuales' : 'QR Único de Mesa (Eventos)'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* 2-Columns grid for desktop preview */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 print:grid-cols-2 max-w-full">
-                  {cards.map((card) => (
-                    <BingoCard 
-                      key={card.id} 
-                      card={card} 
-                      gridSize={gridSize} 
-                      themeId={themeId} 
-                      ecoInk={ecoInk} 
+                {showMasterQR && gameId ? (
+                  <div className="py-2">
+                    <MasterQRCard
                       gameId={gameId}
+                      themeId={themeId}
+                      ecoInk={ecoInk}
+                      totalCards={cards.length}
                     />
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  /* 2-Columns grid for desktop preview */
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8 print:grid-cols-2 max-w-full">
+                    {cards.map((card) => (
+                      <BingoCard 
+                        key={card.id} 
+                        card={card} 
+                        gridSize={gridSize} 
+                        themeId={themeId} 
+                        ecoInk={ecoInk} 
+                        gameId={gameId}
+                      />
+                    ))}
+                  </div>
+                )}
               </motion.div>
             )}
 
@@ -380,6 +469,8 @@ export default function HostApp() {
                   allTracks={playlistData.tracks} 
                   cards={cards} 
                   gameId={gameId}
+                  themeId={themeId}
+                  ecoInk={ecoInk}
                   onExit={() => setStep('PREVIEW')} 
                 />
               </motion.div>

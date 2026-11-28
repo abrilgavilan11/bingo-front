@@ -56,6 +56,9 @@ export default function MobilePlayer() {
         const data = await getCard(gameId, cardId);
         setCard(data.card);
       } catch (err) {
+        if (err.status === 404) {
+          localStorage.removeItem(`bingo-assigned-${gameId}`);
+        }
         setError(err.message || 'Error al cargar el cartón');
       } finally {
         setLoading(false);
@@ -253,11 +256,16 @@ export default function MobilePlayer() {
                 className={`relative cursor-pointer transition-all ${activeTheme.cell} ${isMarked ? 'brightness-90 saturate-50' : ''}`}
                 onClick={() => toggleTrack(idx)}
               >
-                <div className="line-clamp-3 relative z-10">
-                  <span className={`block ${activeTheme.title} ${isMarked ? 'line-through decoration-2' : ''}`}>
+                <div className="relative z-10 w-full">
+                  {track.trackNumber != null && (
+                    <div className="mb-0.5">
+                      <span className={activeTheme.trackNumber}>#{track.trackNumber}</span>
+                    </div>
+                  )}
+                  <span className={`block line-clamp-2 ${activeTheme.title} ${isMarked ? 'line-through decoration-2' : ''}`}>
                     {track.title}
                   </span>
-                  <span className={`block ${activeTheme.artist}`}>
+                  <span className={`block truncate ${activeTheme.artist}`}>
                     {track.artist}
                   </span>
                 </div>
